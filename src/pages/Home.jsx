@@ -41,6 +41,20 @@ export default function Home() {
     setData(await carregarDados());
   }, []);
 
+  // Atualiza apenas o bem alterado no estado — evita recarregar todas as entidades a cada edição
+  const atualizarBem = useCallback((bem, placaAntiga) => {
+    setData(d => {
+      const antiga = placaAntiga == null ? bem.placa : placaAntiga;
+      const nova = String(bem.placa);
+      return {
+        ...d,
+        bens: (d.bens || []).map(b => b.id === bem.id ? { ...b, ...bem } : b),
+        movimentacoes: String(antiga) === nova ? d.movimentacoes
+          : (d.movimentacoes || []).map(m => (m.tipo === "entrada" && String(m.bemId) === String(antiga)) ? { ...m, bemId: nova } : m)
+      };
+    });
+  }, []);
+
   const carregar = useCallback(async () => {
     setLoading(true); setErro("");
     try { await refresh(); }
@@ -104,7 +118,7 @@ export default function Home() {
         {tab === "atas" && <Atas data={data} refresh={refresh} />}
         {tab === "contratos" && <Contratos data={data} refresh={refresh} />}
         {tab === "pagamentos" && <Pagamentos data={data} refresh={refresh} />}
-        {tab === "estoque" && <Estoque data={data} refresh={refresh} />}
+        {tab === "estoque" && <Estoque data={data} refresh={refresh} onBemSalvo={atualizarBem} />}
         {tab === "fornecedores" && <Fornecedores data={data} refresh={refresh} />}
       </main>
 

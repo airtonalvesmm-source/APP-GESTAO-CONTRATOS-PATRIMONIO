@@ -11,7 +11,7 @@ import { excluirBens } from "@/lib/excluir-bem";
 import { reservadoPorItem } from "@/lib/reservas-utils";
 import DetalheReserva from "./DetalheReserva";
 
-export default function DetalheBem({ benId, data, isAdmin, refresh, onClose }) {
+export default function DetalheBem({ benId, data, isAdmin, refresh, onBemSalvo, onClose }) {
   const { catalog, contratos, departamentos, bens, movimentacoes, reservas } = data;
   const b = catalog.find(x => x.id === benId);
   const [sel, setSel] = useState(null);
@@ -39,11 +39,26 @@ export default function DetalheBem({ benId, data, isAdmin, refresh, onClose }) {
     if (!v) return alert("Informe a placa.");
     if (!/^\d+$/.test(v)) return alert("A placa deve conter apenas números.");
     if ((bens || []).some(x => x.id !== u.id && String(x.placa) === v)) return alert(`Já existe um bem com a placa ${v}.`);
+    if (v === String(u.placa)) { setSel(null); return; }
     setSalvando(true);
+    let aviso = "";
     try {
       await base44.entities.BemPatrimonial.update(u.id, { placa: v });
+      // Sincroniza somente as entradas desta placa, usando os dados já carregados (sem nova listagem)
+      const temEntrada = (movimentacoes || []).some(m => m.tipo === "entrada" && String(m.bemId) === String(u.placa));
+      if (temEntrada) {
+        try {
+          await base44.entities.MovimentacaoEstoque.updateMany(
+            { bemId: String(u.placa), tipo: "entrada" },
+            { $set: { bemId: v } }
+          );
+        } catch (e) {
+          aviso = "A placa foi salva, mas o histórico de movimentação não pôde ser atualizado: " + (e?.message || e);
+        }
+      }
+      onBemSalvo?.({ ...u, placa: v }, u.placa);
       setSel(null);
-      if (refresh) await refresh();
+      if (aviso) alert(aviso);
     } catch (e) {
       alert("Erro ao salvar a placa: " + (e.message || e));
     } finally {

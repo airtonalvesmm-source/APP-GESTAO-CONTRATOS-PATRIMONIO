@@ -4,8 +4,8 @@ import { norm, fmtData } from "@/lib/dmp-utils";
 import { Modal, Btn, Campo, inputCls } from "../ui";
 import BuscarDepartamento from "./BuscarDepartamento";
 
-export default function EditarRegistro({ bem, data, onClose }) {
-  const { catalog, contratos, departamentos, bens, pagamentos } = data;
+export default function EditarRegistro({ bem, data, onBemSalvo, onClose }) {
+  const { catalog, contratos, departamentos, bens, pagamentos, movimentacoes } = data;
   const item = catalog.find(x => x.id === bem.benId);
   const [form, setForm] = useState({
     contratoId: bem.contratoId || "",
@@ -54,17 +54,24 @@ export default function EditarRegistro({ bem, data, onClose }) {
     }
 
     setSalvando(true);
+    let aviso = "";
     try {
       await base44.entities.BemPatrimonial.update(bem.id, payload);
-      // consistência: atualiza o bemId (placa) nas movimentações de entrada associadas
-      if (placa !== String(bem.placa)) {
+      // Consistência: renomeia a placa nas entradas vinculadas, sem listagens extras
+      const temEntrada = placa !== String(bem.placa) &&
+        (movimentacoes || []).some(m => m.tipo === "entrada" && String(m.bemId) === String(bem.placa));
+      if (temEntrada) {
         try {
           await base44.entities.MovimentacaoEstoque.updateMany(
             { bemId: String(bem.placa), tipo: "entrada" },
             { $set: { bemId: placa } }
           );
-        } catch (_) { /* não bloqueia a edição se falhar */ }
+        } catch (e) {
+          aviso = "Os dados do bem foram salvos, mas o histórico de movimentação não pôde ser atualizado: " + (e?.message || e);
+        }
       }
+      onBemSalvo?.({ ...bem, ...payload }, bem.placa);
+      if (aviso) alert(aviso);
       onClose(true);
     } catch (e) {
       alert("Erro ao salvar: " + (e?.message || e));

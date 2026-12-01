@@ -19,7 +19,7 @@ import Reservas from "./estoque/Reservas";
 import FormReserva from "./estoque/FormReserva";
 import { reservadoPorItem } from "@/lib/reservas-utils";
 
-export default function Estoque({ data, refresh }) {
+export default function Estoque({ data, refresh, onBemSalvo }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const { catalog, contratos, pagamentos, bens, movimentacoes, departamentos, subcategorias, reservas } = data;
@@ -139,7 +139,7 @@ export default function Estoque({ data, refresh }) {
       {bens.length === 0 ? (
         <Vazio titulo="Nenhum bem patrimoniado" texto="Registre a entrada a partir de um contrato entregue para começar a controlar o estoque." />
       ) : visao === "registros" ? (
-        <RegistrosEntrada data={data} refresh={refresh} />
+        <RegistrosEntrada data={data} onBemSalvo={onBemSalvo} />
       ) : visao === "saidas" ? (
         <RegistrosSaida data={data} />
       ) : visao === "reservas" ? (
@@ -218,7 +218,7 @@ export default function Estoque({ data, refresh }) {
       )}
 
       {fichaBenId && (
-        <DetalheBem benId={fichaBenId} data={data} isAdmin={isAdmin} refresh={refresh} onClose={() => setFichaBenId(null)} />
+        <DetalheBem benId={fichaBenId} data={data} isAdmin={isAdmin} refresh={refresh} onBemSalvo={onBemSalvo} onClose={() => setFichaBenId(null)} />
       )}
       {entrada && <FormEntrada data={data} refresh={refresh} onClose={() => setEntrada(false)} />}
       {saida && <FormSaida data={data} refresh={refresh} onClose={() => setSaida(false)} />}

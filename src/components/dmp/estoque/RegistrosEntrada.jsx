@@ -7,7 +7,7 @@ import { Search, Pencil, Download } from "lucide-react";
 import EditarRegistro from "./EditarRegistro";
 import { usePodeEditar } from "@/lib/permissoes";
 
-export default function RegistrosEntrada({ data, refresh }) {
+export default function RegistrosEntrada({ data, onBemSalvo }) {
   const podeEditar = usePodeEditar();
   const { catalog, contratos, departamentos, bens, categorias } = data;
   const [termo, setTermo] = useState("");
@@ -107,11 +107,8 @@ export default function RegistrosEntrada({ data, refresh }) {
       )}
 
       {editBem && (
-        <EditarRegistro bem={editBem} data={data}
-          onClose={async (salvou) => {
-            setEditId(null);
-            if (salvou) { await refresh(); }
-          }} />
+        <EditarRegistro bem={editBem} data={data} onBemSalvo={onBemSalvo}
+          onClose={() => setEditId(null)} />
       )}
     </div>
   );
