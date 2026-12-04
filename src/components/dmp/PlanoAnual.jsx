@@ -110,8 +110,8 @@ export default function PlanoAnual({ data, refresh }) {
     alert("Unidade orçamentária atualizada nos itens selecionados.");
   }
 
-  function emitirDFD() {
-    const itens = pca.filter(p => selecionados.has(p.id));
+  function emitirDFD(ids) {
+    const itens = pca.filter(p => ids.includes(p.id));
     if (!itens.length) return alert("Selecione ao menos um item do plano.");
     const semUO = itens.filter(p => !p.uoSigla);
     if (semUO.length) return alert(`${semUO.length} item(ns) sem unidade orçamentária definida. Classifique os itens antes de emitir o DFD.`);
@@ -181,7 +181,7 @@ export default function PlanoAnual({ data, refresh }) {
         <DFDList dfds={dfds} pca={pca} catalog={catalog} refresh={refresh}
           onEdit={(id) => setDfdEditId(id)} onVisualizar={(id) => setDfdVisualizar(id)} />
       ) : modo === "exec" ? (
-        <ExecucaoView itens={itensExercicio} bem={bem} execucaoDoItem={execucaoDoItem} itensSemVinculo={itensSemVinculo} exercicio={exercicio} />
+        <ExecucaoView itens={itensExercicio} bem={bem} execucaoDoItem={execucaoDoItem} itensSemVinculo={itensSemVinculo} exercicio={exercicio} onEmitirDFD={emitirDFD} />
       ) : (
         <>
           {itensExercicio.length === 0 ? (
@@ -211,7 +211,7 @@ export default function PlanoAnual({ data, refresh }) {
                         </select>
                       </Campo></div>
                       <Btn onClick={aplicarUO}>Aplicar aos selecionados</Btn>
-                      <Btn variant="forte" onClick={emitirDFD}><FileText className="w-4 h-4 inline mr-1" />Emitir DFD</Btn>
+                      <Btn variant="forte" onClick={() => emitirDFD(Array.from(selecionados))}><FileText className="w-4 h-4 inline mr-1" />Emitir DFD</Btn>
                     </>
                   )}
                   <Btn onClick={() => setSelecionados(new Set())}>Limpar seleção</Btn>
@@ -348,9 +348,12 @@ function FormSobrestamento({ p, refresh, onClose }) {
   );
 }
 
-function ExecucaoView({ itens, bem, execucaoDoItem, itensSemVinculo, exercicio }) {
+function ExecucaoView({ itens, bem, execucaoDoItem, itensSemVinculo, exercicio, onEmitirDFD }) {
+  const podeEditar = usePodeEditar();
   const [termo, setTermo] = useState("");
   const [status, setStatus] = useState("");
+  const [sel, setSel] = useState(new Set());
+  function toggleSel(id) { setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }); }
   const statusNomes = { nao: "Não iniciado", parcial: "Parcial", concluido: "Concluído", acima: "Acima do plano", sobrestado: "Sobrestado" };
   function qtdEft(p) { return Math.max(0, nQtd(p.qtd) - nQtd(p.qtdSobrestada)); }
   function statusDoItem(p) {
@@ -381,13 +384,20 @@ function ExecucaoView({ itens, bem, execucaoDoItem, itensSemVinculo, exercicio }
             <div className="min-w-[160px]"><Campo label="Status"><select value={status} onChange={e => setStatus(e.target.value)} className={inputCls}><option value="">Todos</option>{Object.entries(statusNomes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Campo></div>
             <span className="font-mono text-[11px] tracking-wider uppercase text-slate-500 ml-auto self-center">{filtrados.length} {filtrados.length === 1 ? "item" : "itens"}</span>
           </div>
+          {sel.size > 0 && (
+            <div className="flex gap-2.5 items-center flex-wrap mb-3 p-3.5 bg-amber-50 border border-amber-300 rounded-sm">
+              <span className="font-sans text-[13px] font-semibold text-amber-900">{sel.size} item(ns) selecionado(s)</span>
+              {podeEditar && <Btn variant="forte" onClick={() => onEmitirDFD(Array.from(sel))}><FileText className="w-4 h-4 inline mr-1" />Emitir DFD</Btn>}
+              <Btn onClick={() => setSel(new Set())}>Limpar seleção</Btn>
+            </div>
+          )}
           {filtrados.length === 0 ? (
             <Vazio titulo="Nenhum item corresponde aos filtros" texto="Ajuste a busca ou o status." />
           ) : (
           <div className="overflow-x-auto border border-slate-300 rounded-sm bg-white">
             <table className="w-full border-collapse text-[13.5px] min-w-[680px]">
               <thead><tr className="bg-stone-50">
-                <Th>Código PCA</Th><Th>Item</Th><Th className="text-right">Planejado</Th><Th className="text-right">Contratado</Th><Th className="text-right">Execução</Th><Th className="text-right">A contratar</Th><Th>Lançamentos</Th><Th></Th>
+                <Th className="w-8"></Th><Th>Código PCA</Th><Th>Item</Th><Th className="text-right">Planejado</Th><Th className="text-right">Contratado</Th><Th className="text-right">Execução</Th><Th className="text-right">A contratar</Th><Th>Lançamentos</Th><Th></Th>
               </tr></thead>
               <tbody>
                 {filtrados.map(p => {
@@ -406,6 +416,7 @@ function ExecucaoView({ itens, bem, execucaoDoItem, itensSemVinculo, exercicio }
                     : { c: "neutro", t: "Concluído" };
                   return (
                     <tr key={p.id} className={`border-b border-slate-100 hover:bg-stone-50 ${sob > 0 ? "bg-amber-50/40" : ""}`}>
+                      <td className="px-3 py-2.5 text-center"><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggleSel(p.id)} /></td>
                       <td className="px-3 py-2.5 font-mono text-xs">{p.codigo || "—"}</td>
                       <td className="px-3 py-2.5"><span className="font-sans font-semibold text-[12.8px] text-slate-800">{b.objeto}</span><br /><span className="font-mono text-xs text-slate-600">CATMAT {b.catmat}</span></td>
                       <td className="px-3 py-2.5 text-right font-mono text-sm">{fmtQ(qE)}{sob > 0 && <><br /><span className="font-mono text-[11px] text-amber-700">de {fmtQ(p.qtd)}</span></>}<br /><span className="font-mono text-xs text-slate-600">R$ {fmtM(planV)}</span></td>
@@ -423,7 +434,7 @@ function ExecucaoView({ itens, bem, execucaoDoItem, itensSemVinculo, exercicio }
                 })}
               </tbody>
               <tfoot><tr className="border-t border-slate-300 bg-stone-50">
-                <td className="px-3 py-2.5 font-sans font-semibold text-[12.5px]" colSpan={2}>Exercício {exercicio} — {filtrados.length} {filtrados.length === 1 ? "item" : "itens"} do plano</td>
+                <td className="px-3 py-2.5 font-sans font-semibold text-[12.5px]" colSpan={3}>Exercício {exercicio} — {filtrados.length} {filtrados.length === 1 ? "item" : "itens"} do plano</td>
                 <td className="px-3 py-2.5 text-right font-mono font-semibold text-sm">{fmtQ(plQ)}<br /><span className="font-mono text-xs">R$ {fmtM(plV)}</span></td>
                 <td className="px-3 py-2.5 text-right font-mono font-semibold text-sm">{fmtQ(exQ)}<br /><span className="font-mono text-xs">R$ {fmtM(exV)}</span></td>
                 <td className="px-3 py-2.5 text-right font-mono font-semibold text-sm">{plQ ? fmtQ(Math.min(100, Math.round(exQ / plQ * 100))) : "0"}%</td>
@@ -539,7 +550,10 @@ function FormDFD({ f, pre, data, refresh, onClose }) {
   function setF(k, v) { setForm(x => ({ ...x, [k]: v })); }
   function bem(id) { return catalog.find(b => b.id === id) || { objeto: "(removido)", catmat: "—" }; }
 
-  const itensPCA = pca.filter(p => +p.exercicio === +exercicioSel);
+  const listaFixa = !f && pre ? pre.itensIds : null;
+  const itensPCA = listaFixa
+    ? pca.filter(p => listaFixa.includes(p.id))
+    : pca.filter(p => +p.exercicio === +exercicioSel);
   const anos = Array.from(new Set(pca.map(p => +p.exercicio))).sort();
   const totalSel = selecionados.reduce((t, id) => { const p = pca.find(x => x.id === id); return t + (p ? nQtd(p.qtd) * nVal(p.valor) : 0); }, 0);
 
@@ -640,7 +654,11 @@ function FormDFD({ f, pre, data, refresh, onClose }) {
       </Bloco>
 
       <Bloco titulo="Itens da demanda">
-        <div className="mb-3"><Campo label="Exercício do PCA"><select className={inputCls} value={exercicioSel} onChange={e => setExercicioSel(+e.target.value)}>{anos.map(a => <option key={a} value={a}>{a}</option>)}</select></Campo></div>
+        {listaFixa ? (
+          <p className="font-sans text-[12.5px] text-slate-600 mb-2">Somente os {listaFixa.length} item(ns) selecionados no Plano Anual aparecem abaixo. Desmarque algum para retirá-lo do DFD.</p>
+        ) : (
+          <div className="mb-3"><Campo label="Exercício do PCA"><select className={inputCls} value={exercicioSel} onChange={e => setExercicioSel(+e.target.value)}>{anos.map(a => <option key={a} value={a}>{a}</option>)}</select></Campo></div>
+        )}
         {itensPCA.length === 0 ? (
           <p className="font-sans text-sm text-slate-500">Não há itens no Plano Anual de {exercicioSel}.</p>
         ) : (
