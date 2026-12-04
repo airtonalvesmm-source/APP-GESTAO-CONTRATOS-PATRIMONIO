@@ -25,6 +25,9 @@ export default function PlanoAnual({ data, refresh }) {
   const [sobrestarId, setSobrestarId] = useState(null);
   const [termo, setTermo] = useState("");
   const [ord, setOrd] = useState("alfa");
+  const [selecionados, setSelecionados] = useState(new Set());
+  const [uoLote, setUoLote] = useState("");
+  const [dfdPre, setDfdPre] = useState(null);
 
   const anos = useMemo(() => {
     const s = new Set(pca.map(p => +p.exercicio));
@@ -89,6 +92,35 @@ export default function PlanoAnual({ data, refresh }) {
     alert("Item excluído do plano.");
   }
 
+  function toggleSel(id) {
+    setSelecionados(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  }
+  function toggleTodos() {
+    setSelecionados(s => filtrados.every(p => s.has(p.id)) ? new Set() : new Set(filtrados.map(p => p.id)));
+  }
+
+  async function aplicarUO() {
+    if (!uoLote) return alert("Escolha a unidade orçamentária a aplicar.");
+    const ids = Array.from(selecionados);
+    if (!ids.length) return;
+    if (!confirm(`Aplicar a unidade orçamentária ${uoLote} a ${ids.length} item(ns) selecionado(s)?`)) return;
+    await base44.entities.PCAItem.bulkUpdate(ids.map(id => ({ id, uoSigla: uoLote })));
+    setSelecionados(new Set());
+    await refresh();
+    alert("Unidade orçamentária atualizada nos itens selecionados.");
+  }
+
+  function emitirDFD() {
+    const itens = pca.filter(p => selecionados.has(p.id));
+    if (!itens.length) return alert("Selecione ao menos um item do plano.");
+    const semUO = itens.filter(p => !p.uoSigla);
+    if (semUO.length) return alert(`${semUO.length} item(ns) sem unidade orçamentária definida. Classifique os itens antes de emitir o DFD.`);
+    const uos = Array.from(new Set(itens.map(p => p.uoSigla)));
+    if (uos.length > 1) return alert("Um único DFD só pode reunir itens da mesma unidade orçamentária. Ajuste a seleção ou classifique os itens em lotes.");
+    setDfdPre({ itensIds: itens.map(p => p.id), uoSigla: uos[0], exercicio: +itens[0].exercicio });
+    setDfdNovo(true);
+  }
+
   function csvPlano() {
     if (!itensExercicio.length) return alert("Não há itens no exercício selecionado.");
     const l = [["Código PCA", "Exercício", "Objeto", "PDM", "CATMAT", "Categoria", "Unidade", "Quantidade", "Qtd. sobrestada", "Qtd. efetiva", "Status", "Valor unitário", "Valor total", "Aplicação", "Justificativa", "Motivo do sobrestamento", "Data do sobrestamento"]];
@@ -124,7 +156,7 @@ export default function PlanoAnual({ data, refresh }) {
           <ModoBtn ativo={modo === "exec"} onClick={() => setModo("exec")}>Execução</ModoBtn>
           <ModoBtn ativo={modo === "dfd"} onClick={() => setModo("dfd")}>DFDs</ModoBtn>
           {modo === "plan" && podeEditar && <Btn variant="forte" onClick={() => setNovo(true)}><Plus className="w-4 h-4 inline mr-1" />Incluir item</Btn>}
-          {modo === "dfd" && podeEditar && <Btn variant="forte" onClick={() => setDfdNovo(true)}><Plus className="w-4 h-4 inline mr-1" />Emitir novo DFD</Btn>}
+          {modo === "dfd" && podeEditar && <Btn variant="forte" onClick={() => { setDfdPre(null); setDfdNovo(true); }}><Plus className="w-4 h-4 inline mr-1" />Emitir novo DFD</Btn>}
           {modo !== "dfd" && <Btn onClick={() => modo === "exec" ? csvExecucao() : csvPlano()}>Baixar CSV</Btn>}
           {modo === "plan" && <ImportarCSV entityName="PCAItem" refresh={refresh} data={data}
             existentes={pca} chave={r => r.benId + "|" + (+r.exercicio)}
@@ -167,10 +199,30 @@ export default function PlanoAnual({ data, refresh }) {
                 <span className="font-mono text-[11px] tracking-wider uppercase text-slate-500 ml-auto self-center">{filtrados.length} {filtrados.length === 1 ? "item" : "itens"}</span>
               </div>
 
+              {selecionados.size > 0 && (
+                <div className="flex gap-2.5 items-end flex-wrap mb-3 p-3.5 bg-amber-50 border border-amber-300 rounded-sm">
+                  <span className="font-sans text-[13px] font-semibold text-amber-900 self-center">{selecionados.size} item(ns) selecionado(s)</span>
+                  {podeEditar && (
+                    <>
+                      <div className="min-w-[210px]"><Campo label="Classificar unidade orçamentária">
+                        <select className={inputCls} value={uoLote} onChange={e => setUoLote(e.target.value)}>
+                          <option value="">Selecione a unidade</option>
+                          {UNIDADES_ORCAMENTARIAS.map(u => <option key={u.sigla} value={u.sigla}>{u.sigla} — {u.nome}</option>)}
+                        </select>
+                      </Campo></div>
+                      <Btn onClick={aplicarUO}>Aplicar aos selecionados</Btn>
+                      <Btn variant="forte" onClick={emitirDFD}><FileText className="w-4 h-4 inline mr-1" />Emitir DFD</Btn>
+                    </>
+                  )}
+                  <Btn onClick={() => setSelecionados(new Set())}>Limpar seleção</Btn>
+                </div>
+              )}
+
               <div className="overflow-x-auto border border-slate-300 rounded-sm bg-white">
-                <table className="w-full border-collapse text-[13.5px] min-w-[680px]">
+                <table className="w-full border-collapse text-[13.5px] min-w-[820px]">
                   <thead><tr className="bg-stone-50">
-                    <Th>Código PCA</Th><Th>Item</Th><Th>Unid.</Th><Th className="text-right">Qtd.</Th><Th className="text-right">Vlr. unit.</Th><Th className="text-right">Total</Th><Th>Status</Th>{temJust && <Th>Justificativa</Th>}<Th></Th>
+                    <Th className="w-8"><input type="checkbox" checked={filtrados.length > 0 && filtrados.every(p => selecionados.has(p.id))} onChange={toggleTodos} title="Selecionar todos os itens visíveis" /></Th>
+                    <Th>Código PCA</Th><Th>Item</Th><Th>Unid.</Th><Th>Unid. orçamentária</Th><Th className="text-right">Qtd.</Th><Th className="text-right">Vlr. unit.</Th><Th className="text-right">Total</Th><Th>Status</Th>{temJust && <Th>Justificativa</Th>}<Th></Th>
                   </tr></thead>
                   <tbody>
                     {ORDEM.concat(["Sem categoria"]).map(cat => {
@@ -179,7 +231,7 @@ export default function PlanoAnual({ data, refresh }) {
                       let total = 0;
                       return (
                         <React.Fragment key={cat}>
-                          <tr><td colSpan={9} className="bg-stone-50 px-3 py-2 font-sans text-[10px] tracking-widest uppercase text-slate-500 font-semibold">{cat}</td></tr>
+                          <tr><td colSpan={temJust ? 11 : 10} className="bg-stone-50 px-3 py-2 font-sans text-[10px] tracking-widest uppercase text-slate-500 font-semibold">{cat}</td></tr>
                           {doGrupo.map(p => {
                             const b = bem(p.benId);
                             const t = nQtd(p.qtd) * nVal(p.valor); total += t;
@@ -187,9 +239,11 @@ export default function PlanoAnual({ data, refresh }) {
                             const qtdEft = qtdEfetiva(p);
                             return (
                               <tr key={p.id} className={`border-b border-slate-100 hover:bg-stone-50 ${sob.tipo !== "nenhum" ? "bg-amber-50/40" : ""}`}>
+                                <td className="px-3 py-2.5 text-center"><input type="checkbox" checked={selecionados.has(p.id)} onChange={() => toggleSel(p.id)} /></td>
                                 <td className="px-3 py-2.5 font-mono text-xs">{p.codigo || "—"}</td>
                                 <td className="px-3 py-2.5"><span className="font-sans font-semibold text-[12.8px] text-slate-800">{b.objeto}</span><br /><span className="font-mono text-xs text-slate-600">CATMAT {b.catmat}</span></td>
                                 <td className="px-3 py-2.5 font-mono text-xs">{b.unidade}</td>
+                                <td className="px-3 py-2.5">{p.uoSigla ? <Pill tipo="neutro">{p.uoSigla}</Pill> : <Pill tipo="aviso">não definida</Pill>}</td>
                                 <td className="px-3 py-2.5 text-right font-mono text-sm">{fmtQ(p.qtd)}{sob.tipo !== "nenhum" && <><br /><span className="font-mono text-[11px] text-amber-700">efetiva: {fmtQ(qtdEft)}</span></>}</td>
                                 <td className="px-3 py-2.5 text-right font-mono text-sm">{fmtM(p.valor)}</td>
                                 <td className="px-3 py-2.5 text-right font-mono text-sm">{fmtM(t)}</td>
@@ -200,7 +254,7 @@ export default function PlanoAnual({ data, refresh }) {
                             );
                           })}
                           <tr className="border-t border-slate-300 bg-stone-50">
-                            <td className="px-3 py-2.5 font-sans font-semibold text-[12.5px]" colSpan={5}>Subtotal {cat}</td>
+                            <td className="px-3 py-2.5 font-sans font-semibold text-[12.5px]" colSpan={6}>Subtotal {cat}</td>
                             <td className="px-3 py-2.5 text-right font-mono font-semibold text-sm">{fmtM(total)}</td>
                             <td colSpan={temJust ? 3 : 2}></td>
                           </tr>
@@ -217,7 +271,7 @@ export default function PlanoAnual({ data, refresh }) {
 
       {(novo || editId) && <FormPCA r={editId ? pca.find(x => x.id === editId) : null} data={data} exercicio={exercicio} refresh={refresh} onClose={() => { setNovo(false); setEditId(null); }} />}
       {sobrestarId && <FormSobrestamento p={pca.find(x => x.id === sobrestarId)} refresh={refresh} onClose={() => setSobrestarId(null)} />}
-      {(dfdNovo || dfdEditId) && <FormDFD f={dfdEditId ? dfds.find(x => x.id === dfdEditId) : null} data={data} refresh={refresh} onClose={() => { setDfdNovo(false); setDfdEditId(null); }} />}
+      {(dfdNovo || dfdEditId) && <FormDFD f={dfdEditId ? dfds.find(x => x.id === dfdEditId) : null} pre={dfdPre} data={data} refresh={refresh} onClose={() => { setDfdNovo(false); setDfdEditId(null); setDfdPre(null); }} />}
       {dfdVisualizar && <VisualizarDFD f={dfds.find(x => x.id === dfdVisualizar)} data={data} onClose={() => setDfdVisualizar(null)} />}
       {cadeiaBenId && <Cadeia benId={cadeiaBenId} data={data} onClose={() => setCadeiaBenId(null)} />}
     </div>
@@ -461,14 +515,14 @@ function DFDList({ dfds, pca, catalog, refresh, onEdit, onVisualizar }) {
   );
 }
 
-function FormDFD({ f, data, refresh, onClose }) {
+function FormDFD({ f, pre, data, refresh, onClose }) {
   const { pca, catalog } = data;
-  const [exercicioSel, setExercicioSel] = useState(f?.exercicio || anoAtual);
-  const [selecionados, setSelecionados] = useState(f?.itensIds || []);
+  const [exercicioSel, setExercicioSel] = useState(f?.exercicio || pre?.exercicio || anoAtual);
+  const [selecionados, setSelecionados] = useState(f?.itensIds || pre?.itensIds || []);
   const [form, setForm] = useState({
     processo: f?.processo || "", unidadeRequisitante: f?.unidadeRequisitante || "Divisão de Material Permanente (DMP) / Coordenadoria de Apoio Administrativo",
     responsavelNome: f?.responsavelNome || "", responsavelCargo: f?.responsavelCargo || "", responsavelEmail: f?.responsavelEmail || "",
-    uoSigla: f?.uoSigla || "PGJ", urgencia: f?.urgencia || "Médio", situacaoObjeto: f?.situacaoObjeto || SITUACOES_OBJETO[0],
+    uoSigla: f?.uoSigla || pre?.uoSigla || "PGJ", urgencia: f?.urgencia || "Médio", situacaoObjeto: f?.situacaoObjeto || SITUACOES_OBJETO[0],
     necessidadeCorrelata: f?.necessidadeCorrelata || "nao", unidadeBeneficiaria: f?.unidadeBeneficiaria || "Todas as sedes do MP-PI",
     inicio: f?.inicio || "", fim: f?.fim || "",
     equipeNome: f?.equipeNome || "Airton Alves Mendes de Moura", equipeEmail: f?.equipeEmail || "airton.mendes@mppi.mp.br",

@@ -36,6 +36,10 @@
       "type": "number",
       "title": "Valor unit\u00e1rio estimado"
     },
+    "uoSigla": {
+      "type": "string",
+      "title": "Unidade or\u00e7ament\u00e1ria (sigla)"
+    },
     "justificativa": {
       "type": "string",
       "title": "Justificativa da necessidade"
