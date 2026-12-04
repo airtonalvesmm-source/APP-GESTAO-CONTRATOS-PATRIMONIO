@@ -258,6 +258,14 @@ export function saldoContrato(c, ordens, ignorarOrdem) {
 
 export const termosDe = (contratoId, termos) => (termos || []).filter(t => t.contratoId === contratoId);
 
+// Declarações do termo de recebimento — termos antigos (sem os campos) mantêm as três assinaladas
+export const DECLARACOES_TERMO = [
+  { campo: "materialNovo", texto: "Material Novo" },
+  { campo: "entregueNoPrazo", texto: "Entregue e montagem dentro do prazo" },
+  { campo: "conformeRegras", texto: "Conforme as regras contratuais e do termo de referência" }
+];
+export const declaracaoMarcada = (t, campo) => (t?.[campo] === undefined || t?.[campo] === null) ? true : !!t[campo];
+
 // Prazo de entrega em texto (ex.: "30 dias", "15 dias úteis")
 export const prazoTexto = (v) => (v == null ? "" : String(v).trim());
 

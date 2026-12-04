@@ -1,6 +1,6 @@
 import React from "react";
 import { Modal, Btn } from "../ui";
-import { fmtM, fmtQ, fmtData, nQtd, nVal, escHtml } from "@/lib/dmp-utils";
+import { fmtM, fmtQ, fmtData, nQtd, nVal, escHtml, DECLARACOES_TERMO, declaracaoMarcada } from "@/lib/dmp-utils";
 import { valorPorExtenso } from "@/lib/extenso";
 import { CSS_DOC, imprimirDocumento } from "@/lib/imprimir";
 import { Printer } from "lucide-react";
@@ -30,6 +30,7 @@ export function htmlTermo(t, c, data) {
   const notasTxt = notas.map(p => `Nota Fiscal N° ${escHtml(p.nf)}, recebida em ${escHtml(fmtData(t.dataRecebimentoProvisorio || p.dataNF))}`).join("; ");
   const ocorrencias = (data.ocorrencias || []).filter(o => o.contratoId === c.id)
     .slice().sort((a, b) => String(a.data || "").localeCompare(String(b.data || "")));
+  const declaracoes = DECLARACOES_TERMO.filter(d => declaracaoMarcada(t, d.campo));
 
   const linhasOc = ocorrencias.map(o => `<tr>
       <td>${escHtml(fmtData(o.data))}</td>
@@ -102,7 +103,7 @@ export function htmlTermo(t, c, data) {
     <div class="t-tit">${ocorrencias.length ? 9 : 8}. Anotações complementares:</div>
     <div class="t-box" style="margin-top:0">
       ${t.observacoes ? `<p>${escHtml(t.observacoes)}</p>` : ""}
-      <p>Material novo, entregue <b>${atraso ? "FORA do prazo" : "DENTRO do prazo"}</b>, conforme as regras contratuais.</p>
+      ${declaracoes.map(d => `<p>( X ) ${escHtml(d.texto)}</p>`).join("")}
       ${t.dataConfirmacaoOrdem || t.dataLimiteEntrega ? `<p><b>OBSERVAÇÕES:</b></p>
       <p>${t.dataConfirmacaoOrdem ? `A confirmação de recebimento da ordem de fornecimento ocorreu no dia ${escHtml(fmtData(t.dataConfirmacaoOrdem))}. ` : ""}${t.dataLimiteEntrega ? `Diante disso, o prazo para entrega finalizou no dia ${escHtml(fmtData(t.dataLimiteEntrega))}. ` : ""}A efetiva entrega ocorreu no dia ${escHtml(fmtData(t.dataRecebimentoProvisorio))}${atraso ? `, totalizando ${dias} dia(s) corrido(s) de atraso na entrega` : ", dentro do prazo"}.</p>` : ""}
     </div>

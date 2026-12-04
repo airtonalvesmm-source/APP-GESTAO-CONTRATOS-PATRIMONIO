@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Modal, Btn, Campo, Pill, inputCls, textareaCls } from "../ui";
-import { fmtM, fmtData, nVal, somaDias, diasDoPrazo, pagamentosDe, entregaDaAta, ordensDe } from "@/lib/dmp-utils";
+import { fmtM, fmtData, nVal, somaDias, diasDoPrazo, pagamentosDe, entregaDaAta, ordensDe, DECLARACOES_TERMO, declaracaoMarcada } from "@/lib/dmp-utils";
 
 export default function FormTermo({ c, data, refresh, onClose, onSalvo, termo }) {
   const { atas, pagamentos } = data;
@@ -16,6 +16,9 @@ export default function FormTermo({ c, data, refresh, onClose, onSalvo, termo })
     observacoes: termo?.observacoes || ""
   });
   const [selecionadas, setSelecionadas] = useState(termo?.pagamentoIds || []);
+  const [declaracoes, setDeclaracoes] = useState(() =>
+    Object.fromEntries(DECLARACOES_TERMO.map(d => [d.campo, declaracaoMarcada(termo, d.campo)]))
+  );
 
   function setF(k, v) { setForm(f => ({ ...f, [k]: v })); }
 
@@ -41,6 +44,7 @@ export default function FormTermo({ c, data, refresh, onClose, onSalvo, termo })
       dataLimiteEntrega: form.dataLimiteEntrega,
       dataRecebimentoProvisorio: form.dataRecebimentoProvisorio,
       dataRecebimentoDefinitivo: form.dataRecebimentoDefinitivo,
+      ...declaracoes,
       observacoes: form.observacoes.trim()
     };
     const salvo = termo
@@ -84,6 +88,17 @@ export default function FormTermo({ c, data, refresh, onClose, onSalvo, termo })
       </div>
 
       {atraso && <p className="font-sans text-[12px] text-amber-800 bg-amber-50 border border-amber-300 rounded-sm px-3 py-2 mb-3">Recebimento provisório após a data limite: o termo registrará automaticamente a anotação de entrega em atraso.</p>}
+
+      <p className="font-sans text-[10px] tracking-widest uppercase text-slate-500 mb-2">Declarações do recebimento</p>
+      <div className="border border-slate-300 rounded-sm overflow-hidden mb-4">
+        {DECLARACOES_TERMO.map(d => (
+          <label key={d.campo} className="flex gap-3 items-center px-3 py-2.5 border-b border-slate-100 last:border-0 cursor-pointer hover:bg-stone-50">
+            <input type="checkbox" checked={!!declaracoes[d.campo]}
+              onChange={() => setDeclaracoes(s => ({ ...s, [d.campo]: !s[d.campo] }))} />
+            <span className="font-sans text-[13px] text-slate-700">{d.texto}</span>
+          </label>
+        ))}
+      </div>
 
       <Campo label="Anotações complementares">
         <textarea className={textareaCls} value={form.observacoes} onChange={e => setF("observacoes", e.target.value)} placeholder="ex.: itens conferidos e em conformidade com a especificação." />

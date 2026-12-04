@@ -37,6 +37,21 @@
       "title": "Data do recebimento definitivo",
       "format": "date"
     },
+    "materialNovo": {
+      "type": "boolean",
+      "title": "Material novo",
+      "default": true
+    },
+    "entregueNoPrazo": {
+      "type": "boolean",
+      "title": "Entregue e montagem dentro do prazo",
+      "default": true
+    },
+    "conformeRegras": {
+      "type": "boolean",
+      "title": "Conforme as regras contratuais e do termo de refer\u00eancia",
+      "default": true
+    },
     "observacoes": {
       "type": "string",
       "title": "Anota\u00e7\u00f5es complementares"
